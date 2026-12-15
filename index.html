@@ -1,0 +1,470 @@
+<!--
+  =============================================================================
+  PROYECTO: TitanSilicon CAD 1.0 (Generador Paramétrico TPU 3D + HBM)
+  AUTOR / CREADOR: [TU NOMBRE O ALIAS]
+  AÑO: 2026
+  LICENCIA: Apache License, Version 2.0 (http://apache.org)
+  =============================================================================
+-->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>TitanSilicon CAD 1.0 // Generador Paramétrico TPU 3D + HBM</title>
+<style>
+  :root {
+    --bg: #05080f;
+    --panel: #0a101d;
+    --border: #1b2842;
+    --accent: #00f0ff;
+    --accent2: #7000ff;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --success: #10b981;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, monospace; }
+  body { background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+
+  /* Sidebar Izquierdo - Compilador JSON */
+  #left-panel {
+    width: 360px; background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; padding: 14px; gap: 10px; z-index: 20;
+  }
+  .brand { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .brand h1 { font-size: 14px; color: var(--accent); letter-spacing: 1.5px; }
+  .badge { font-size: 10px; background: rgba(0, 240, 255, 0.15); color: var(--accent); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--accent); }
+  
+  label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  textarea {
+    flex: 1; background: #03050a; color: #38bdf8; border: 1px solid var(--border);
+    border-radius: 6px; padding: 10px; font-family: 'Consolas', monospace; font-size: 11px;
+    resize: none; outline: none; line-height: 1.4;
+  }
+  .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button {
+    background: #131c31; color: var(--text); border: 1px solid #263659; padding: 9px;
+    border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 600; transition: 0.2s;
+  }
+  button:hover { background: #1e2d4d; border-color: var(--accent); }
+  button.primary { background: linear-gradient(135deg, #0284c7, #2563eb); border: none; color: white; grid-column: span 2; font-size: 12px; }
+  button.primary:hover { filter: brightness(1.15); }
+
+  /* Área Central - Visor 3D y 2D */
+  #center-stage { flex: 1; display: flex; flex-direction: column; position: relative; }
+  #toolbar {
+    height: 46px; background: rgba(10, 16, 29, 0.9); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px; z-index: 15;
+  }
+  .tabs { display: flex; gap: 6px; }
+  .tab { padding: 6px 14px; border-radius: 4px; font-size: 11px; cursor: pointer; background: transparent; border: 1px solid transparent; color: var(--muted); }
+  .tab.active { background: rgba(0, 240, 255, 0.1); border-color: var(--accent); color: var(--accent); }
+  
+  .slider-box { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text); }
+  input[type=range] { accent-color: var(--accent); cursor: pointer; }
+
+  #viewport-3d { flex: 1; width: 100%; height: 100%; position: relative; }
+  #viewport-2d {
+    flex: 1; width: 100%; height: 100%; display: none; overflow: auto;
+    background-image: linear-gradient(to right, #0d1526 1px, transparent 1px), linear-gradient(to bottom, #0d1526 1px, transparent 1px);
+    background-size: 20px 20px; align-items: center; justify-content: center; padding: 20px;
+  }
+
+  /* Panel Derecho - Física, Materiales (BOM) y Telemetría */
+  #right-panel {
+    width: 340px; background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; padding: 14px; gap: 12px; overflow-y: auto; z-index: 20;
+  }
+  .card { background: #070c17; border: 1px solid var(--border); border-radius: 6px; padding: 10px; }
+  .card h2 { font-size: 11px; color: var(--accent); text-transform: uppercase; margin-bottom: 8px; letter-spacing: 1px; }
+  .metric-row { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; border-bottom: 1px dashed #162138; }
+  .metric-row:last-child { border: none; }
+  .metric-val { font-weight: bold; color: #f8fafc; font-family: 'Consolas', monospace; }
+  
+  .layer-item {
+    display: flex; flex-direction: column; gap: 2px; padding: 6px; margin-bottom: 6px;
+    background: #0c1324; border-left: 3px solid var(--accent); border-radius: 3px; font-size: 11px;
+  }
+  .layer-title { font-weight: bold; color: #f8fafc; display: flex; justify-content: space-between; }
+  .layer-mat { color: #94a3b8; font-size: 10px; }
+  #error-box { color: #f87171; font-size: 11px; }
+</style>
+<script src="https://cloudflare.com"></script>
+<script src="https://jsdelivr.net"></script>
+</head>
+<body>
+
+<div id="left-panel">
+  <div class="brand">
+    <h1>TITANSILICON CAD</h1>
+    <span class="badge">TPU + HBM v1.0</span>
+  </div>
+  <label>Esquema Físico / Arquitectura (JSON)</label>
+  <textarea id="json-editor" spellcheck="false"></textarea>
+  <div id="error-box"></div>
+  <div class="controls-grid">
+    <button class="primary" onclick="compileArchitecture()">⚡ Compilar Silicio 2D & 3D</button>
+    <button onclick="loadPreset('tpu_v6')">Preset: TPU-AGI 2nm</button>
+    <button onclick="loadPreset('tpu_ultra')">Preset: Wafer-Scale 3D</button>
+    <button onclick="exportPNG('3d')">📸 Exportar 3D PNG</button>
+    <button onclick="exportPNG('2d')">📐 Exportar Plano 2D</button>
+  </div>
+</div>
+
+<div id="center-stage">
+  <div id="toolbar">
+    <div class="tabs">
+      <div class="tab active" id="tab-3d" onclick="switchView('3d')">🧊 Modelo Físico 3D (WebGL)</div>
+      <div class="tab" id="tab-2d" onclick="switchView('2d')">📐 Plano Litográfico 2D (Die Floorplan)</div>
+    </div>
+    <div class="slider-box" id="explode-control">
+      <span>Vista Explosionada:</span>
+      <input type="range" id="explode-slider" min="0" max="100" value="35" oninput="updateExplosion(this.value)">
+    </div>
+  </div>
+  <div id="viewport-3d"></div>
+  <div id="viewport-2d"><svg id="svg-floorplan" xmlns="http://w3.org"></svg></div>
+</div>
+
+<div id="right-panel">
+  <div class="card">
+    <h2>Especificaciones & Física Calculada</h2>
+    <div id="specs-container"></div>
+  </div>
+  <div class="card">
+    <h2>Stack de Capas & Materiales (BOM)</h2>
+    <div id="bom-container"></div>
+  </div>
+  <div class="card">
+    <h2>Funciones de Sub-Bloques</h2>
+    <div id="func-container" style="font-size: 11px; color: #cbd5e1; line-height: 1.5;"></div>
+  </div>
+</div>
+
+<script>
+const PRESETS = {
+  tpu_v6: {
+    chip_name: "TITAN-TPU X1 (NPU Neuronal 3D)",
+    process_node_nm: 2,
+    transistor_type: "GAAFET Nanosheet (Gate-All-Around)",
+    package_mm: { width: 55, depth: 55 },
+    tpu_die: {
+      width_mm: 26, depth: 28,
+      mxu_cores: 8,
+      systolic_array_dim: "256x256 MACs",
+      sram_mb: 256,
+      clock_ghz: 2.4
+    },
+    hbm_memory: {
+      type: "HBM4 16-Hi Stack",
+      stacks_count: 6,
+      capacity_per_stack_gb: 32,
+      bus_width_bits: 2048,
+      pin_speed_gbps: 8.0
+    },
+    materials_stack: [
+      { layer: "05 // IHS Heatspreader", material: "Cobre OFHC + Recubrimiento Grafeno/Diamante", thickness_um: 800, color: "#b45309" },
+      { layer: "04 // HBM4 Memory Dies", material: "Silicio DRAM apilado + Micro-Bumps Cobre-Estaño", thickness_um: 720, color: "#10b981" },
+      { layer: "03 // TPU Logic Die", material: "Silicio Monocristalino + Óxido de Hafnio (HfO2) + Ruthenium M1-M16", thickness_um: 450, color: "#00f0ff" },
+      { layer: "02 // CoWoS Silicon Interposer", material: "Silicio Pasivo + TSVs (Through-Silicon Vias) de Cobre", thickness_um: 100, color: "#6366f1" },
+      { layer: "01 // Sustrato Orgánico & BGA", material: "Resina ABF (Ajinomoto Build-up Film) + Esferas SAC305", thickness_um: 1200, color: "#1e293b" }
+    ],
+    functions: [
+      "MXU (Matrix Multiply Units): Multiplicación sistólica de tensores FP8/FP4/INT4 para redes Transformer y modelos AGI.",
+      "Vector Processing Unit (VPU): Ejecución de funciones de activación no lineales (SwiGLU, Softmax, LayerNorm).",
+      "ICI (Inter-Chip Interconnect): Enlaces ópticos/eléctricos de 1.6 Tbps por dirección para clústeres multi-nodo.",
+      "TSV Interposer: Conexión vertical ultracorta (<50 µm) entre los núcleos TPU y las 6 pilas HBM4."
+    ]
+  },
+  tpu_ultra: {
+    chip_name: "HYPERION-3D (Cluster Dual-Die AGI)",
+    process_node_nm: 1.4,
+    transistor_type: "CFET (Complementary FET 3D)",
+    package_mm: { width: 72, depth: 62 },
+    tpu_die: {
+      width_mm: 34, depth: 36,
+      mxu_cores: 16,
+      systolic_array_dim: "512x512 MACs",
+      sram_mb: 512,
+      clock_ghz: 2.8
+    },
+    hbm_memory: {
+      type: "HBM4E Custom 24-Hi",
+      stacks_count: 8,
+      capacity_per_stack_gb: 48,
+      bus_width_bits: 2048,
+      pin_speed_gbps: 9.6
+    },
+    materials_stack: [
+      { layer: "05 // Microfluidic Coldplate", material: "Cobre Sinterizado + Microcanales de Refrigeración Líquida", thickness_um: 950, color: "#0284c7" },
+      { layer: "04 // HBM4E Ultra Stacks", material: "Silicio DRAM + Hybrid Bonding Cobre-Cobre", thickness_um: 780, color: "#34d399" },
+      { layer: "03 // Dual Logic Chiplets", material: "Silicio CFET 1.4nm + Interconexión Molibdeno", thickness_um: 400, color: "#c084fc" },
+      { layer: "02 // Active Optical Interposer", material: "Silicio Fotónico (SiPh) + Guías de Onda Nitruro de Silicio", thickness_um: 120, color: "#f43f5e" },
+      { layer: "01 // Sustrato Cerámico/ABF", material: "Núcleo de Vidrio (Glass Core Substrate) + Cobre", thickness_um: 1400, color: "#334155" }
+    ],
+    functions: [
+      "Hybrid Bonding Cu-Cu: Unión directa sin micro-bumps para densidad de interconexión 10x superior.",
+"Optical Interposer: Comunicación fotónica intra-paquete con latencia cercana a cero.",
+"Motor de Razonamiento Recursivo: Hardware dedicado para búsqueda en árbol y atención dispersa (Sparse Attention)."
+]
+}
+};
+let scene, camera, renderer, controls, chipGroup;
+let layerMeshes = [];
+function init3D() {
+const container = document.getElementById('viewport-3d');
+scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05080f);
+camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 1000);
+camera.position.set(65, 55, 75);
+renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+container.appendChild(renderer.domElement);
+controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambientLight);
+const dirLight1 = new THREE.DirectionalLight(0x00f0ff, 0.9);
+dirLight1.position.set(50, 80, 50);
+scene.add(dirLight1);
+const dirLight2 = new THREE.DirectionalLight(0x7000ff, 0.6);
+dirLight2.position.set(-50, 40, -50);
+scene.add(dirLight2);
+const gridHelper = new THREE.GridHelper(140, 28, 0x1b2842, 0x0d1526);
+gridHelper.position.y = -5;
+scene.add(gridHelper);
+chipGroup = new THREE.Group();
+scene.add(chipGroup);
+window.addEventListener('resize', () => {
+camera.aspect = container.clientWidth / container.clientHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(container.clientWidth, container.clientHeight);
+});
+animate();
+}
+function animate() {
+requestAnimationFrame(animate);
+controls.update();
+renderer.render(scene, camera);
+}
+function compileArchitecture() {
+const errBox = document.getElementById('error-box');
+errBox.textContent = "";
+let cfg;
+try {
+cfg = JSON.parse(document.getElementById('json-editor').value);
+} catch (e) {
+errBox.textContent = "Error JSON: " + e.message;
+return;
+}
+build3DModel(cfg);
+build2DFloorplan(cfg);
+calculatePhysicsAndBOM(cfg);
+updateExplosion(document.getElementById('explode-slider').value);
+}
+function build3DModel(cfg) {
+while (chipGroup.children.length > 0) chipGroup.remove(chipGroup.children[0]);
+layerMeshes = [];
+const pkgW = cfg.package_mm.width;
+const pkgD = cfg.package_mm.depth;
+const dieW = cfg.tpu_die.width_mm;
+const dieD = cfg.tpu_die.depth_mm;
+// CAPA 1: Sustrato Orgánico + Matriz de Pines BGA
+const subGroup = new THREE.Group();
+const subGeo = new THREE.BoxGeometry(pkgW, 2.2, pkgD);
+const subMat = new THREE.MeshStandardMaterial({ color: 0x16243d, roughness: 0.4, metalness: 0.3 });
+subGroup.add(new THREE.Mesh(subGeo, subMat));
+const ballGeo = new THREE.SphereGeometry(0.45, 8, 8);
+const ballMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.9, roughness: 0.2 });
+for (let x = -pkgW/2 + 3; x <= pkgW/2 - 3; x += 3) {
+for (let z = -pkgD/2 + 3; z <= pkgD/2 - 3; z += 3) {
+if (Math.abs(x) < pkgW/4 && Math.abs(z) < pkgD/4) continue;
+const ball = new THREE.Mesh(ballGeo, ballMat);
+ball.position.set(x, -1.3, z);
+subGroup.add(ball);
+}
+}
+chipGroup.add(subGroup);
+layerMeshes.push({ group: subGroup, baseY: 0, factor: 0 });
+// CAPA 2: CoWoS Silicon Interposer + TSVs
+const intGroup = new THREE.Group();
+const intW = dieW + 16;
+const intD = dieD + 10;
+const intGeo = new THREE.BoxGeometry(intW, 0.8, intD);
+const intMat = new THREE.MeshStandardMaterial({ color: 0x4f46e5, roughness: 0.2, metalness: 0.7, transparent: true, opacity: 0.88 });
+intGroup.add(new THREE.Mesh(intGeo, intMat));
+const wireMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+for (let i = -dieD/2 + 2; i <= dieD/2 - 2; i += 2.2) {
+const wire = new THREE.Mesh(new THREE.BoxGeometry(intW - 2, 0.85, 0.15), wireMat);
+wire.position.set(0, 0, i);
+intGroup.add(wire);
+}
+chipGroup.add(intGroup);
+layerMeshes.push({ group: intGroup, baseY: 1.6, factor: 1 });
+// CAPA 3: Die Silicio TPU (Núcleos Sistólicos MXU)
+const tpuGroup = new THREE.Group();
+const tpuGeo = new THREE.BoxGeometry(dieW, 1.2, dieD);
+const tpuMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.15, metalness: 0.85 });
+tpuGroup.add(new THREE.Mesh(tpuGeo, tpuMat));
+const cores = cfg.tpu_die.mxu_cores;
+const cols = 2;
+const rows = Math.ceil(cores / cols);
+const cellW = (dieW - 6) / cols;
+const cellD = (dieD - 4) / rows;
+const coreMat = new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x007799, roughness: 0.2 });
+for (let r = 0; r < rows; r++) {
+for (let c = 0; c < cols; c++) {
+if (r * cols + c >= cores) break;
+const cell = new THREE.Mesh(new THREE.BoxGeometry(cellW - 1.2, 1.35, cellD - 1.2), coreMat);
+cell.position.set(
+-dieW/2 + 3 + cellW/2 + c * cellW,
+0.1,
+-dieD/2 + 2 + cellD/2 + r * cellD
+);
+tpuGroup.add(cell);
+}
+}
+chipGroup.add(tpuGroup);
+layerMeshes.push({ group: tpuGroup, baseY: 2.7, factor: 2.2 });
+// CAPA 4: Pilas de Memoria HBM4
+const hbmGroup = new THREE.Group();
+const stacks = cfg.hbm_memory.stacks_count;
+const perSide = Math.ceil(stacks / 2);
+const stackW = 5.5;
+const stackD = (dieD - 2) / perSide - 1.2;
+for (let i = 0; i < stacks; i++) {
+const isLeft = i < perSide;
+const idx = isLeft ? i : i - perSide;
+const posX = isLeft ? -(dieW/2 + stackW/2 + 1.2) : (dieW/2 + stackW/2 + 1.2);
+const posZ = -dieD/2 + 1.5 + stackD/2 + idx * (stackD + 1.2);
+for (let layer = 0; layer < 8; layer++) {
+const slice = new THREE.Mesh(
+new THREE.BoxGeometry(stackW, 0.22, stackD),
+new THREE.MeshStandardMaterial({
+color: layer % 2 === 0 ? 0x10b981 : 0x059669,
+metalness: 0.7, roughness: 0.2
+})
+);
+slice.position.set(posX, layer * 0.28, posZ);
+hbmGroup.add(slice);
+}
+}
+chipGroup.add(hbmGroup);
+layerMeshes.push({ group: hbmGroup, baseY: 2.3, factor: 3.4 });
+// CAPA 5: IHS Heatspreader
+const ihsGroup = new THREE.Group();
+const ihsGeo = new THREE.BoxGeometry(pkgW - 4, 1.5, pkgD - 4);
+const ihsMat = new THREE.MeshStandardMaterial({
+color: 0xd97706, metalness: 0.92, roughness: 0.25, transparent: true, opacity: 0.65
+});
+ihsGroup.add(new THREE.Mesh(ihsGeo, ihsMat));
+chipGroup.add(ihsGroup);
+layerMeshes.push({ group: ihsGroup, baseY: 5.2, factor: 4.8 });
+}
+function updateExplosion(val) {
+const factor = val / 15;
+layerMeshes.forEach(item => {
+item.group.position.y = item.baseY + item.factor * factor;
+});
+}
+function build2DFloorplan(cfg) {
+const svg = document.getElementById('svg-floorplan');
+const scale = 9;
+const W = cfg.package_mm.width * scale;
+const H = cfg.package_mm.depth * scale;
+const dieW = cfg.tpu_die.width_mm * scale;
+const dieH = cfg.tpu_die.depth_mm * scale;
+const cx = W / 2, cy = H / 2;
+svg.setAttribute("width", W + 120);
+svg.setAttribute("height", H + 120);
+svg.setAttribute("viewBox", -60 -60 ${W + 120} ${H + 120});
+let out = `
+`;
+const cores = cfg.tpu_die.mxu_cores;
+const cols = 2, rows = Math.ceil(cores / cols);
+const cw = (dieW - 30) / cols, ch = (dieH - 40) / rows;
+for (let r = 0; r < rows; r++) {
+for (let c = 0; c < cols; c++) {
+if (r * cols + c >= cores) break;
+const x = cx - dieW/2 + 15 + c * cw;
+const y = cy - dieH/2 + 25 + r * ch;
+out += `
+`;
+}
+}
+const stacks = cfg.hbm_memory.stacks_count;
+const perSide = Math.ceil(stacks / 2);
+const sw = 48, sh = (dieH - 10) / perSide - 8;
+for (let i = 0; i < stacks; i++) {
+const isLeft = i < perSide;
+const idx = isLeft ? i : i - perSide;
+const sx = isLeft ? (cx - dieW/2 - sw - 14) : (cx + dieW/2 + 14);
+const sy = cy - dieH/2 + 8 + idx * (sh + 8);
+const busX = isLeft ? sx + sw : cx + dieW/2;
+out += `
+
+`;
+}
+out += `
+`;
+svg.innerHTML = out;
+}
+function calculatePhysicsAndBOM(cfg) {
+const dimMatch = cfg.tpu_die.systolic_array_dim.match(/(\d+)x(\d+)/);
+const macsPerCore = dimMatch ? parseInt(dimMatch[1]) * parseInt(dimMatch[2]) : 65536;
+const opsPerCycle = cfg.tpu_die.mxu_cores * macsPerCore * 2;
+const fp8Tflops = (opsPerCycle * cfg.tpu_die.clock_ghz) / 1000;
+const fp4Pflops = (fp8Tflops * 2) / 1000;
+const totalHbmGb = cfg.hbm_memory.stacks_count * cfg.hbm_memory.capacity_per_stack_gb;
+const bwTBs = (cfg.hbm_memory.stacks_count * cfg.hbm_memory.bus_width_bits * cfg.hbm_memory.pin_speed_gbps) / 8 / 1000;
+const areaMm2 = cfg.tpu_die.width_mm * cfg.tpu_die.depth_mm;
+const densityMTrPerMm2 = cfg.process_node_nm <= 2 ? 240 : 160;
+const totalBillionTransistors = ((areaMm2 * densityMTrPerMm2) / 1000).toFixed(1);
+const estTdpWatts = Math.round(areaMm2 * 0.65 + cfg.hbm_memory.stacks_count * 28);
+document.getElementById('specs-container').innerHTML = <div class="metric-row"><span>Nodo Litográfico:</span><span class="metric-val">${cfg.process_node_nm} nm (${cfg.transistor_type.split(' ')[0]})</span></div> <div class="metric-row"><span>Cómputo IA (FP4 Dens.):</span><span class="metric-val" style="color:#00f0ff">${fp4Pflops.toFixed(2)} PetaFLOPS</span></div> <div class="metric-row"><span>Cómputo IA (FP8):</span><span class="metric-val">${fp8Tflops.toFixed(0)} TeraFLOPS</span></div> <div class="metric-row"><span>Capacidad HBM Total:</span><span class="metric-val" style="color:#10b981">${totalHbmGb} GB (${cfg.hbm_memory.type})</span></div> <div class="metric-row"><span>Ancho de Banda HBM:</span><span class="metric-val" style="color:#10b981">${bwTBs.toFixed(2)} TB/s</span></div> <div class="metric-row"><span>Densidad Transistores:</span><span class="metric-val">~${totalBillionTransistors} Billones</span></div> <div class="metric-row"><span>Disipación Térmica (TDP):</span><span class="metric-val" style="color:#fbbf24">${estTdpWatts} Watts</span></div>;
+document.getElementById('bom-container').innerHTML = cfg.materials_stack.map(m => <div class="layer-item" style="border-left-color: ${m.color}"> <div class="layer-title"><span>${m.layer}</span><span>${m.thickness_um} µm</span></div> <div class="layer-mat">${m.material}</div> </div>).join('');
+document.getElementById('func-container').innerHTML = cfg.functions.map(f => <p style="margin-bottom:6px;">• ${f}</p>).join('');
+}
+function switchView(mode) {
+document.getElementById('tab-3d').classList.toggle('active', mode === '3d');
+document.getElementById('tab-2d').classList.toggle('active', mode === '2d');
+document.getElementById('viewport-3d').style.display = mode === '3d' ? 'block' : 'none';
+document.getElementById('viewport-2d').style.display = mode === '2d' ? 'flex' : 'none';
+document.getElementById('explode-control').style.visibility = mode === '3d' ? 'visible' : 'hidden';
+}
+function loadPreset(key) {
+document.getElementById('json-editor').value = JSON.stringify(PRESETS[key], null, 2);
+compileArchitecture();
+}
+function exportPNG(mode) {
+const link = document.createElement('a');
+if (mode === '3d') {
+renderer.render(scene, camera);
+link.download = 'TitanSilicon_3D_Model.png';
+link.href = renderer.domElement.toDataURL('image/png');
+link.click();
+} else {
+const svg = document.getElementById('svg-floorplan');
+const svgData = new XMLSerializer().serializeToString(svg);
+const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+const url = URL.createObjectURL(blob);
+const img = new Image();
+img.onload = () => {
+const canvas = document.createElement('canvas');
+canvas.width = svg.getAttribute('width') * 2;
+canvas.height = svg.getAttribute('height') * 2;
+const ctx = canvas.getContext('2d');
+ctx.fillStyle = '#05080f';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.scale(2, 2);
+ctx.drawImage(img, 0, 0);
+link.download = 'TitanSilicon_2D_Floorplan.png';
+link.href = canvas.toDataURL('image/png');
+link.click();
+URL.revokeObjectURL(url);
+};
+img.src = url;
+}
+}
+init3D();
+loadPreset('tpu_v6');
